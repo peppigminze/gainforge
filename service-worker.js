@@ -1,9 +1,11 @@
-const CACHE_NAME = "gainforge-cache-v10";
+const CACHE_NAME = "gainforge-cache-v11";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./style.css",
   "./app.js",
+  "./pm-kit.js",
+  "./pm-setup.js",
   "./js/dates.js",
   "./js/firebase.js",
   "./js/store.js",

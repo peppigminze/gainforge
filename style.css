@@ -129,9 +129,12 @@ input[type=date].field::-webkit-calendar-picker-indicator{filter:invert(.8)}
 .sync[data-state="offline"] i{background:var(--warn);box-shadow:0 0 8px var(--warn)}
 .sync[data-state="error"] i{background:var(--bad);box-shadow:0 0 8px var(--bad);animation:blink .6s steps(2) infinite}
 @keyframes blink{50%{opacity:.25}}
-.ib{flex:none;height:32px;min-width:32px;display:grid;place-items:center;padding:0 7px;border-radius:8px;cursor:pointer;
+/* Runde Icon-Knöpfe im Stil der gemeinsamen peppigminze-Leiste (pm-kit.js) */
+.ib{flex:none;height:38px;min-width:38px;display:grid;place-items:center;padding:0 9px;border-radius:999px;cursor:pointer;color:var(--mute);
   background:rgba(255,255,255,.03);border:1px solid var(--edge);font:600 10px var(--fd);letter-spacing:.06em;transition:all .25s var(--ease)}
-.ib svg{width:15px;height:15px}
+.ib svg{width:18px;height:18px}
+@media (hover:hover){.ib:hover{color:var(--c);border-color:rgba(var(--c-rgb),.45);background:rgba(var(--c-rgb),.08)}}
+.pm-foot{display:flex;margin:26px 0 calc(var(--sb) + 84px)}
 .ib:active{border-color:var(--c);box-shadow:0 0 12px rgba(var(--c-rgb),.3)}
 .hud-line{font-size:11px;letter-spacing:.06em;color:var(--mute);padding:14px 2px 12px;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hud-line b{color:var(--c);font-weight:400}
