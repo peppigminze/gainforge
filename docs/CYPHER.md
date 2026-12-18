@@ -112,12 +112,13 @@ In der Browser-Konsole: `await GAINFORGE.actions.call("projects_list")`, `GAINFO
 
 ## Datenstruktur (Firestore)
 
-Projekt `silvanos-1e7a0`, Login per E-Mail/Passwort. Alles liegt unter der UID des Nutzers.
-Die Sicherheitsregeln (`firestore.rules`) erlauben nur Zugriff auf die eigene UID.
+Projekt `silvanos-1e7a0`, Login mit dem peppigminze-Konto (`pm-cloud.js`, E-Mail/Passwort).
+Seit v3.7 liegt alles unter `apps/gainforge/users/{uid}` (unten **B**). Die Sicherheitsregeln
+(`firestore.rules`) erlauben nur Zugriff auf die eigene UID.
 
 ```
-users/{uid}
-  schema, email, xp, _created, _updated
+B/state/main
+  schema, xp, _created, _updated, _migratedFrom?, _migratedAt?
   projects: [{ id, title, goal: { current, target, unit, rewarded } | null,
                tasks: [{ id, name, done, subtasks: [{ id, text, done }] }] }]
   fitness: { version: 3, weeklyTarget,
@@ -126,14 +127,18 @@ users/{uid}
              plan: { startDate, startWeight, heightCm, creatineG,
                      phases: [{ name, months, kcalMin, kcalMax, proteinMin, proteinMax, targetWeight, targetBf }] } }
 
-users/{uid}/workouts/{YYYY-MM-DD}_{templateId}
+B/workouts/{YYYY-MM-DD}_{templateId}
   date, templateId, updatedAt
   sets:  { <exId>: [{ kg, reps }] }     # kg null = Körpergewicht, Satz zählt ab reps > 0
   slots: { <exId>: n }                  # optional: Anzahl Satz-Zeilen ≠ Vorlage, 0 = übersprungen
 
-users/{uid}/weights/{YYYY-MM-DD}      date, kg
-users/{uid}/calendar/{YYYY-MM-DD}     date, tasks: [{ id, text, done }]
+B/weights/{YYYY-MM-DD}      date, kg
+B/calendar/{YYYY-MM-DD}     date, tasks: [{ id, text, done }]
 ```
+
+Bis v3.6 lag dieselbe Struktur unter `users/{uid}` (Wurzel-Dokument = `users/{uid}`, mit Feld `email`).
+Dieser Bereich ist seit dem Umzug nur noch lesbar und wird nicht mehr nachgeführt. Ein Python-Cypher
+muss die neuen Pfade lesen.
 
 Regeln, die jede Schreibquelle einhalten muss:
 

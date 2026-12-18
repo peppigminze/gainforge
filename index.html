@@ -41,6 +41,7 @@
     <div class="ttl">GAIN<span>FORGE</span></div>
     <div id="bootLines"></div>
     <div class="prog"><i id="bootProg"></i></div>
+    <div id="bootNote" class="boot-note" role="status" hidden></div>
     <div id="bootFail" class="boot-fail" hidden>Konnte nicht starten. Internet prüfen und App neu öffnen.</div>
   </div>
 </div>
@@ -52,10 +53,11 @@
     <form id="authForm" class="stack" novalidate>
       <input type="email" id="authEmail" class="field" placeholder="E-Mail" required autocomplete="username" autocapitalize="none" spellcheck="false">
       <input type="password" id="authPassword" class="field" placeholder="Passwort" required autocomplete="current-password" minlength="6">
+      <input type="text" id="authHandle" class="field" placeholder="Benutzername (a–z, 0–9, . _ -)" autocomplete="nickname" autocapitalize="none" spellcheck="false" maxlength="24" hidden>
       <button type="submit" id="authSubmit" class="btn primary">Anmelden</button>
     </form>
     <button type="button" class="link" id="authModeToggle">Noch kein Konto? Konto erstellen</button>
-    <p class="note">Die E-Mail ist nur dein Login-Name. Sie muss nicht existieren, es wird nichts verschickt. Passwort mindestens 6 Zeichen.</p>
+    <p class="note">Melde dich mit deinem peppigminze-Konto an. Es gilt für alle Apps auf peppigminze.com, auch dein bisheriges GAINFORGE-Konto funktioniert. Passwort mindestens 6 Zeichen.</p>
     <p id="authError" class="msg err" hidden></p>
     <p id="authBusy" class="msg" hidden></p>
   </div>
@@ -145,6 +147,7 @@
 
 <script src="vendor/chart.umd.min.js"></script>
 <script src="pm-kit.js"></script>
+<script src="pm-cloud.js"></script>
 <script src="pm-setup.js"></script>
 <script type="module" src="app.js"></script>
 <script>

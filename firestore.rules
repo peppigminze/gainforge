@@ -1,21 +1,126 @@
 rules_version = '2';
-
-// SILVAN.OS — jeder Nutzer darf ausschliesslich seine eigenen Daten
-// unter users/{seine uid}/… lesen und schreiben. Alles andere ist gesperrt.
+// peppigminze – gemeinsame Datenbank (Projekt silvanos-1e7a0) für alle Apps.
+//
+// 1) ALTBESTAND: users/{uid}/… von GAINFORGE / SILVAN.OS bis v3.6 – seit 18.12.2026 nur noch lesbar.
+//    GAINFORGE liegt jetzt unter apps/gainforge/users/{uid}/… und übernimmt die alten Daten beim ersten Login.
+// 2) GLOBAL:  profiles/{uid} (Profil fürs peppigminze-Konto), handles/{name} (Benutzernamen),
+//             apps/{app}/users/{uid}/… (private Daten jeder App), apps/{app}/public/{uid} (Bestenlisten, geprüft),
+//             admins/{uid} (nur von Hand in der Konsole).
+// Grundsatz: Jeder liest und schreibt nur seine eigenen Daten.
 // Einfügen unter: Firebase Console → Firestore Database → Regeln → Veröffentlichen
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Nutzer-Dokument (Profil, XP, Projekte, Fitness-Einstellungen)
-    match /users/{uid} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+    function signedIn()     { return request.auth != null; }
+    function isUser(uid)    { return signedIn() && request.auth.uid == uid; }
+    function isAdmin()      { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+    function validApp(app)  { return app.matches('^[a-z0-9-]{2,32}$'); }
+    function validHandle(h) { return h is string && h.matches('^[a-z0-9._-]{3,24}$'); }
+    function shortStr(v, n) { return v is string && v.size() <= n; }
 
-      // Unterlisten: workouts, weights, calendar
+    // ---------- 1) Altbestand: GAINFORGE / SILVAN.OS bis v3.6 (nur lesen) ----------
+    // GAINFORGE ist nach apps/gainforge/users/{uid}/… umgezogen und liest hier nur noch,
+    // um die Daten beim ersten Login zu übernehmen. Gesperrtes Schreiben verhindert, dass
+    // eine alte, noch zwischengespeicherte App-Version Einträge an den alten Ort schreibt,
+    // die dann im neuen Bereich fehlen würden. Gelöscht wird hier nichts.
+    match /users/{uid} {
+      allow read: if isUser(uid) || isAdmin();
+      allow write: if false;
       match /{sub}/{docId} {
-        allow read, write: if request.auth != null
-                           && request.auth.uid == uid
-                           && sub in ['workouts', 'weights', 'calendar'];
+        allow read: if (isUser(uid) && sub in ['workouts', 'weights', 'calendar']) || isAdmin();
+        allow write: if false;
       }
+    }
+
+    // ---------- 2a) Profil des peppigminze-Kontos ----------
+    match /profiles/{uid} {
+      allow read: if isUser(uid) || isAdmin();
+      allow create: if isUser(uid)
+        && request.resource.data.keys().hasOnly(['displayName', 'handle', 'createdAt', 'updatedAt'])
+        && shortStr(request.resource.data.displayName, 40)
+        && validHandle(request.resource.data.handle)
+        // der Benutzername muss im selben Schritt für dieses Konto reserviert werden
+        && getAfter(/databases/$(database)/documents/handles/$(request.resource.data.handle)).data.uid == uid;
+      allow update: if isUser(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+        && shortStr(request.resource.data.displayName, 40);
+      allow delete: if isUser(uid);
+    }
+
+    // ---------- 2b) Benutzernamen: eindeutig über alle Apps ----------
+    match /handles/{handle} {
+      allow get: if true;                       // prüfen, ob ein Name frei ist
+      allow list: if false;                     // keine Liste aller Namen
+      allow create: if signedIn() && validHandle(handle)
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid;
+      allow update: if false;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // ---------- 2c) Private Daten jeder App ----------
+    match /apps/{app}/users/{uid}/{doc=**} {
+      allow read, write: if validApp(app) && isUser(uid);
+      allow read: if validApp(app) && isAdmin();
+    }
+
+    // ---------- 2d) Öffentliche Daten jeder App (Bestenlisten) ----------
+    // Ein Eintrag pro Konto und App: apps/{app}/public/{uid}
+    //   { uid, name, updatedAt, <Punkte-Felder> }
+    // - name muss der Benutzername (handle) des Kontos sein → kein Fälschen fremder Namen
+    // - updatedAt muss die Serverzeit sein (serverTimestamp()), höchstens ein Schreiben alle 5 s
+    // - nur die Punkte-Felder der App (scoreKeys), ganze Zahlen von 0 bis zur Obergrenze der App;
+    //   eine App ohne Eintrag in scoreKeys darf keine Punkte schreiben
+    // - Wellen (wave) höchstens 10 000
+    // - Punkte können nur steigen (Bestwerte), nie sinken
+    // - lesen: einzeln oder als Liste mit höchstens 100 Einträgen
+    function scoreKeys(app) {
+      return app == 'blackout'     ? ['overall', 'w1', 'w2', 'w3', 'w4']
+           : app == 'railbreaker'  ? ['score', 'wave']
+           : app == 'lumen'        ? ['score', 'wave']
+           : app == 'lampenfieber' ? ['score']
+           : app == 'stillewasser' ? ['score']
+           : [];
+    }
+    function maxScore(app) {
+      return app == 'blackout' ? 250000 : 1000000000;
+    }
+    function okScore(d, k, max) { return !(k in d) || (d[k] is int && d[k] >= 0 && d[k] <= max); }
+    function notLower(k)        { return !(k in resource.data) || request.resource.data.get(k, 0) >= resource.data[k]; }
+    function validEntry(app, uid) {
+      let d = request.resource.data;
+      let max = maxScore(app);
+      return d.keys().hasAll(['uid', 'name', 'updatedAt'])
+        && d.keys().hasOnly(['uid', 'name', 'updatedAt'].concat(scoreKeys(app)))
+        && d.uid == uid
+        && d.name == get(/databases/$(database)/documents/profiles/$(uid)).data.handle
+        && d.updatedAt == request.time
+        && okScore(d, 'score', max) && okScore(d, 'overall', max)
+        && okScore(d, 'w1', max) && okScore(d, 'w2', max) && okScore(d, 'w3', max) && okScore(d, 'w4', max)
+        && okScore(d, 'wave', 10000);
+    }
+
+    match /apps/{app}/public/{uid} {
+      allow get:    if validApp(app);
+      allow list:   if validApp(app) && request.query.limit <= 100;
+      allow create: if validApp(app) && isUser(uid) && validEntry(app, uid);
+      allow update: if validApp(app) && isUser(uid) && validEntry(app, uid)
+                    && request.time > resource.data.updatedAt + duration.value(5, 's')
+                    && notLower('score') && notLower('overall')
+                    && notLower('w1') && notLower('w2') && notLower('w3') && notLower('w4')
+                    && notLower('wave');
+      allow delete: if validApp(app) && (isUser(uid) || isAdmin());
+    }
+
+    // ---------- 2e) Admins: nur von Hand in der Konsole ----------
+    match /admins/{uid} {
+      allow read: if isUser(uid);
+      allow write: if false;
+    }
+
+    // alles andere ist zu
+    match /{path=**} {
+      allow read, write: if false;
     }
   }
 }

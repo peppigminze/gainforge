@@ -61,6 +61,7 @@ button{font:inherit;color:inherit}
 #boot .prog{margin-top:14px;height:2px;background:rgba(255,255,255,.08)}
 #boot .prog i{display:block;height:100%;width:0;background:var(--c);box-shadow:0 0 12px var(--c);transition:width .2s linear}
 .boot-fail{margin-top:14px;color:var(--warn);line-height:1.5}
+.boot-note{margin-top:14px;color:var(--fg);line-height:1.5}
 
 /* ---------- Brand ---------- */
 .brand{display:flex;align-items:center;gap:9px;flex:none}

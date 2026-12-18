@@ -1,6 +1,16 @@
 # GAINFORGE v3
 
-Persönliches Life-Dashboard im HUD/Terminal-Look. Installierbar als PWA, Login und Daten über Firebase (funktioniert auch offline).
+Persönliches Life-Dashboard im HUD/Terminal-Look. Installierbar als PWA, Login und Daten über das peppigminze-Konto (Firebase, funktioniert auch offline).
+
+## peppigminze-Konto (v3.7)
+
+- Login, Registrierung und Benutzername laufen über **`pm-cloud.js`** (App-ID `gainforge`), dasselbe Konto wie in allen Apps auf peppigminze.com. `pm-cloud.js` ist byte-gleich mit `peppigminze.com/shared/` und wird nie hier geändert.
+- Daten liegen neu unter **`apps/gainforge/users/{uid}/…`** (`state/main`, `workouts`, `weights`, `calendar`). Struktur: `js/store.js`, `docs/CYPHER.md`.
+- **Umzug:** Beim ersten Login nach dem Update kopiert die App alle Dokumente aus dem alten Bereich `users/{uid}` 1:1 in den neuen (Unterlisten zuerst, vom Server nachgezählt, Wurzel-Dokument zuletzt; bricht er ab, läuft er beim nächsten Login nochmals). Der alte Bereich bleibt unverändert liegen und ist laut `firestore.rules` nur noch lesbar, damit eine alte, zwischengespeicherte App-Version nicht mehr an den alten Ort schreibt.
+- Wer in v3.6 angemeldet war, bleibt angemeldet (die Sitzung wird einmalig übernommen).
+- Bestehende Konten haben noch keinen Benutzernamen: Einstellungen → „Benutzername wählen“. Neue Konten wählen ihn beim Registrieren.
+- `firestore.rules` ist eine Kopie der gemeinsamen Regeln (Quelle: `peppigminze/nexus` → `firebase/firestore.rules`, Emulator-Test dort unter `firebase/test`).
+- Lokal mit Emulator testen: `http://localhost:8744/?emu=1` (Auth 9099, Firestore 8089).
 
 ## Umbenennung (v3.3 · GAINFORGE)
 

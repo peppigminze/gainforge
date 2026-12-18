@@ -14,7 +14,7 @@ import { bindFitness, fitness, onFitnessChange } from "./js/fitness/commands.js"
 import { initFitnessUI, renderFitnessTiles, hudInfo, openTraining, openWeight, openProgress, openMuscles } from "./js/fitness/ui.js";
 import { weightEntries, weeklyAverages, courseStatus, plateauStatus, exerciseSeries, fmtSigned } from "./js/fitness/analytics.js";
 import { exerciseName, findTemplate } from "./js/fitness/model.js";
-import { auth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from "./js/firebase.js";
+import { connect, getCloud, onAuthStateChanged } from "./js/firebase.js";
 import * as store from "./js/store.js";
 import { findLegacyDatasets, markClaimed, removeLegacyTokens } from "./js/legacy.js";
 import { bindCore, onChanged } from "./js/core.js";
@@ -27,7 +27,7 @@ import { listActions, callAction, toolSchemas, bindActionUI } from "./js/actions
 import { cypher, initCypher } from "./js/cypher.js";
 import { todayKey, addDays, mondayOf, isoWeek, formatShort, DOW_SHORT, weekday, isDayKey } from "./js/dates.js";
 
-const VERSION = "3.6";
+const VERSION = "3.7";
 const $ = id => document.getElementById(id);
 
 function defaultData() {
@@ -35,6 +35,7 @@ function defaultData() {
 }
 
 let currentUser = null;
+let profile = null; // peppigminze-Profil { handle, displayName } oder null (Konto aus der Zeit vor pm-cloud)
 let data = defaultData();
 
 /* ---------------- Speichern ---------------- */
@@ -141,8 +142,11 @@ function openSettings() {
         <div class="psec">Konto</div>
         <div class="kv kv-2">
           <div><b>Login</b><span>${esc(currentUser ? currentUser.email : "–")}</span></div>
+          <div><b>Benutzername</b><span>${profile ? esc(profile.handle) : "noch keiner"}</span></div>
           <div><b>Cloud</b><span>${esc($("syncStatus").title || "–")}</span></div>
         </div>
+        <p class="hint">Dein peppigminze-Konto gilt für alle Apps auf peppigminze.com. Der Benutzername erscheint z. B. in Bestenlisten.</p>
+        ${profile ? "" : `<button type="button" class="btn block" data-set="handle">Benutzername wählen</button>`}
         <div class="psec">Akzentfarbe</div>
         <div class="swatches">${Object.entries(ACCENTS).map(([k, v]) => `<button type="button" class="sw ${k === accent.name ? "on" : ""}" data-accent="${k}" style="--s:${v}" aria-label="${k}"><i></i></button>`).join("")}</div>
         <div class="psec">Daten</div>
@@ -162,6 +166,7 @@ function openSettings() {
         if (!b) return;
         if (b.dataset.set === "export") exportData();
         if (b.dataset.set === "logout") logout();
+        if (b.dataset.set === "handle") chooseHandle();
       });
       body.addEventListener("change", e => { if (e.target.dataset.set === "import") importData(e.target); });
     },
@@ -211,6 +216,18 @@ const AUTH_ERRORS = {
   "unavailable": "Offline und noch keine Daten auf diesem Gerät. Bitte einmal mit Internet öffnen.",
 };
 const errorText = e => AUTH_ERRORS[e && e.code] || (e && e.message) || "Unbekannter Fehler.";
+
+/* Benutzername fürs peppigminze-Konto (Konten aus GAINFORGE haben noch keinen) */
+async function chooseHandle() {
+  const cloud = getCloud();
+  const h = prompt("Benutzername für dein peppigminze-Konto (3–24 Zeichen: a–z, 0–9, . _ -):", "");
+  if (h == null || !h.trim()) return;
+  try {
+    profile = await cloud.claimHandle(h);
+    toast(`Benutzername ${profile.handle} gespeichert`);
+    if (currentSheetId() === "settings") refreshSheet();
+  } catch (err) { toast(cloud.errorText(err), "err"); }
+}
 function showMsg(id, msg) { $(id).textContent = msg || ""; $(id).hidden = !msg; }
 function showScreen(which) {
   $("authScreen").hidden = which !== "auth";
@@ -222,6 +239,7 @@ function setAuthMode(mode) {
   $("authSubmit").textContent = mode === "login" ? "Anmelden" : "Konto erstellen";
   $("authModeToggle").textContent = mode === "login" ? "Noch kein Konto? Konto erstellen" : "Schon ein Konto? Anmelden";
   $("authPassword").autocomplete = mode === "login" ? "current-password" : "new-password";
+  $("authHandle").hidden = mode === "login";
   showMsg("authError", "");
 }
 function showAuthScreen() { setAuthMode(authMode); showMsg("authBusy", ""); showScreen("auth"); }
@@ -231,12 +249,17 @@ $("authForm").addEventListener("submit", async e => {
   e.preventDefault();
   const email = $("authEmail").value.trim().toLowerCase();
   const password = $("authPassword").value;
+  const handle = $("authHandle").value.trim().toLowerCase();
   showMsg("authError", "");
   showMsg("authBusy", authMode === "login" ? "Melde an…" : "Erstelle Konto…");
   $("authSubmit").disabled = true;
   try {
-    if (authMode === "login") await signInWithEmailAndPassword(auth, email, password);
-    else await createUserWithEmailAndPassword(auth, email, password);
+    const cloud = getCloud();
+    if (authMode === "login") await cloud.signIn(email, password);
+    else {
+      await cloud.signUp(email, password, { handle, displayName: handle });
+      profile = await cloud.profile().catch(() => profile);
+    }
     $("authPassword").value = "";
   } catch (err) {
     showMsg("authBusy", "");
@@ -268,10 +291,22 @@ async function enterUser(user) {
   showMsg("authError", "");
   showMsg("authBusy", "Lade Daten…");
   try {
-    const res = await store.openSession(user.uid, user.email, { getData: () => data, onRemoteChange, onStatus: setSyncStatus });
+    profile = await getCloud().profile().catch(() => null);
+    const onMigrate = (done, total) => {
+      const msg = `Ziehe deine Daten ins peppigminze-Konto um… ${done} / ${total}`;
+      showMsg("authBusy", msg);
+      const n = $("bootNote"); if (n) { n.textContent = msg; n.hidden = false; }
+    };
+    const res = await store.openSession(user.uid, { getData: () => data, onRemoteChange, onStatus: setSyncStatus, onMigrate });
     if (!res.exists) { showMigrateScreen(); return; }
     data = { ...defaultData(), ...res.data };
     startApp();
+    if (res.migrated) {
+      const m = res.migrated;
+      toast(`Ins peppigminze-Konto umgezogen: ${m.workouts} Trainings · ${m.weights} Gewichte · ${m.calendar} Kalendertage`);
+    } else if (!profile) {
+      setTimeout(() => toast("Tipp: In den Einstellungen deinen peppigminze-Benutzernamen wählen."), 2500);
+    }
   } catch (err) {
     console.error(err);
     showScreen("auth");
@@ -343,7 +378,7 @@ async function logout() {
   closeSheet();
   closeTerminal();
   await store.closeSession();
-  await signOut(auth);
+  await getCloud().signOut();
 }
 
 /* ================= TERMINAL-BEFEHLE ================= */
@@ -476,16 +511,20 @@ function boot() {
     ["> session", "…"],
   ], ready);
   let first = true;
-  onAuthStateChanged(auth, async user => {
+  connect().then(({ auth }) => onAuthStateChanged(auth, async user => {
     if (user) await enterUser(user);
     else {
       currentUser = null;
+      profile = null;
       closeSheet();
       await store.closeSession();
       data = defaultData();
       showAuthScreen();
     }
     if (first) { first = false; resolveReady(); }
+  })).catch(err => {
+    console.error("peppigminze-Konto nicht erreichbar", err);
+    const el = $("bootFail"); if (el) el.hidden = false;
   });
 }
 boot();

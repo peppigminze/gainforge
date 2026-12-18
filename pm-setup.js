@@ -33,7 +33,7 @@
     sections: [
       {
         h: 'Konto',
-        p: 'Zum Speichern brauchst du ein Konto. Die E-Mail ist nur dein Login-Name – sie muss nicht existieren, es wird nichts verschickt. Passwort mindestens 6 Zeichen.',
+        p: 'GAINFORGE speichert in deinem peppigminze-Konto. Es gilt für alle Apps auf peppigminze.com. Wer schon ein GAINFORGE-Konto hatte, meldet sich gleich an wie bisher: die Daten ziehen beim ersten Login automatisch mit. Passwort mindestens 6 Zeichen.',
       },
       {
         h: 'Bereiche',
