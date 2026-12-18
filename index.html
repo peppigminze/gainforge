@@ -4,6 +4,15 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>GAINFORGE</title>
+<meta name="description" content="Fitness-Dashboard mit Muskelkarte, PR-Tracking und Trainingsplänen.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="peppigminze">
+<meta property="og:locale" content="de_CH">
+<meta property="og:title" content="GAINFORGE">
+<meta property="og:description" content="Fitness-Dashboard mit Muskelkarte, PR-Tracking und Trainingsplänen.">
+<meta property="og:url" content="https://gainforge.peppigminze.com/">
+<meta property="og:image" content="https://gainforge.peppigminze.com/icons/icon-512.png">
+<meta name="twitter:card" content="summary">
 
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#02040a">
@@ -15,9 +24,8 @@
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+<link rel="preload" href="fonts/jetbrains-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fonts/fonts.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -135,7 +143,7 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="vendor/chart.umd.min.js"></script>
 <script src="pm-kit.js"></script>
 <script src="pm-setup.js"></script>
 <script type="module" src="app.js"></script>

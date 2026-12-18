@@ -1,4 +1,4 @@
-const CACHE_NAME = "gainforge-cache-v11";
+const CACHE_NAME = "gainforge-cache-v12";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -24,6 +24,14 @@ const APP_SHELL = [
   "./js/fitness/commands.js",
   "./js/fitness/ui.js",
   "./js/fitness/gym.js",
+  "./fonts/fonts.css",
+  "./fonts/jetbrains-mono-latin-400-normal.woff2",
+  "./fonts/jetbrains-mono-latin-500-normal.woff2",
+  "./fonts/jetbrains-mono-latin-700-normal.woff2",
+  "./fonts/orbitron-latin-500-normal.woff2",
+  "./fonts/orbitron-latin-700-normal.woff2",
+  "./fonts/orbitron-latin-900-normal.woff2",
+  "./vendor/chart.umd.min.js",
   "./manifest.json",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
@@ -57,7 +65,7 @@ self.addEventListener("activate", event => {
 // cache-first, damit die App auch offline startet. Firestore-/Auth-
 // Netzwerkaufrufe laufen NICHT durch den Service Worker.
 const CDN_CACHE = "gainforge-cdn-v1";
-const CDN_HOSTS = ["www.gstatic.com", "cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com"];
+const CDN_HOSTS = ["www.gstatic.com"];
 
 self.addEventListener("fetch", event => {
   const req = event.request;
