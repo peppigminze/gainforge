@@ -5,7 +5,7 @@ rules_version = '2';
 //    GAINFORGE liegt jetzt unter apps/gainforge/users/{uid}/… und übernimmt die alten Daten beim ersten Login.
 // 2) GLOBAL:  profiles/{uid} (Profil fürs peppigminze-Konto), handles/{name} (Benutzernamen),
 //             apps/{app}/users/{uid}/… (private Daten jeder App), apps/{app}/public/{uid} (Bestenlisten, geprüft),
-//             friends/{a_b} (Freundschaften, für alle Apps), admins/{uid} (nur von Hand in der Konsole).
+//             friends/{a_b} (Freundschaften, für alle Apps), apps/rochade/matches/{id} (Online-Partien), admins/{uid} (nur von Hand in der Konsole).
 // Grundsatz: Jeder liest und schreibt nur seine eigenen Daten.
 // Einfügen unter: Firebase Console → Firestore Database → Regeln → Veröffentlichen
 service cloud.firestore {
@@ -186,7 +186,77 @@ service cloud.firestore {
       allow delete: if isUser(uid);
     }
 
-    // ---------- 2g) Admins: nur von Hand in der Konsole ----------
+    // ---------- 2g) ROCHADE: Online-Partien zwischen zwei Freunden ----------
+    // apps/rochade/matches/{id}, Felder siehe rochade/online.js. Nur die zwei Beteiligten kommen heran.
+    // Geprüft werden Freundschaft, Reihenfolge der Züge, Farbe, Ergebnis und Uhr. Ob ein Zug nach den
+    // Schachregeln erlaubt ist, können Regeln nicht prüfen, das machen beide Browser.
+    match /apps/rochade/matches/{id} {
+      function old()       { return resource.data; }
+      function new()       { return request.resource.data; }
+      function plays(d)    { return signedIn() && request.auth.uid in [d.w, d.b]; }
+      function mySide()    { return request.auth.uid == old().w ? 'w' : 'b'; }
+      function foeSide()   { return request.auth.uid == old().w ? 'b' : 'w'; }
+      function lost(s)     { return s == 'w' ? '0-1' : '1-0'; }
+      function turn()      { return old().moves.size() % 2 == 0 ? 'w' : 'b'; }
+      function changed()   { return new().diff(old()).affectedKeys(); }
+      function elapsed()   { return request.time.toMillis() - old().at.toMillis(); }
+      function running()   { return old().moves.size() > 1; }   // die Uhr läuft ab dem dritten Zug
+      function okTc(tc)    { return tc == null || (tc.keys().hasOnly(['base', 'inc']) && tc.base is int && tc.inc is int
+                                && tc.base >= 60 && tc.base <= 10800 && tc.inc >= 0 && tc.inc <= 180); }
+      function okStart(d)  {
+        return d.keys().hasOnly(['w', 'b', 'names', 'from', 'open', 'st', 'moves', 'at', 'draw', 'tc', 'left', 'res', 'why'])
+          && d.w is string && d.b is string && d.w != d.b && d.from == request.auth.uid
+          && d.names.keys().hasOnly(['w', 'b']) && d.open.size() == 2 && d.open.hasAll([d.w, d.b])
+          && d.st == 'ask' && d.moves == [] && d.at == request.time && d.draw == '' && d.res == '' && d.why == ''
+          && okTc(d.tc) && d.left.keys().hasOnly(['w', 'b'])
+          && d.left.w == (d.tc == null ? 0 : d.tc.base * 1000) && d.left.b == d.left.w;
+      }
+      // Namen wie im Profil, damit niemand unter fremdem Namen einlädt
+      function okNames(d)  {
+        return get(/databases/$(database)/documents/handles/$(d.names.w)).data.uid == d.w
+          && get(/databases/$(database)/documents/handles/$(d.names.b)).data.uid == d.b;
+      }
+      function accept()    { return old().st == 'ask' && old().from != request.auth.uid && new().st == 'play'
+                                && new().at == request.time && changed().hasOnly(['st', 'at']); }
+      // Ohne Uhr und in den ersten zwei Zügen bleibt die Restzeit stehen, sonst höchstens alte Zeit - Dauer + Zuschlag
+      // (1 s Spielraum für die Leitung)
+      function okClock()   {
+        return old().tc == null || !running() ? new().left == old().left
+          : new().left.keys().hasOnly(['w', 'b']) && new().left[foeSide()] == old().left[foeSide()] && new().left[mySide()] is int
+            && new().left[mySide()] >= 0 && old().left[mySide()] - elapsed() > -1000
+            && new().left[mySide()] <= old().left[mySide()] - elapsed() + old().tc.inc * 1000 + 1000;
+      }
+      function okEnd()     {
+        return new().st == 'play' ? new().res == '' && new().why == ''
+          : new().st == 'done' && ((new().res == lost(foeSide()) && new().why == 'Matt')
+            || (new().res == '1/2-1/2' && new().why in ['Patt', 'Zu wenig Material', 'Dreifache Stellungswiederholung', '50-Züge-Regel']));
+      }
+      function move()      {
+        let n = old().moves.size();
+        return turn() == mySide() && n < 700 && new().moves.size() == n + 1 && (n == 0 || new().moves[0:n] == old().moves)
+          && new().moves[n].matches('^[a-h][1-8][a-h][1-8][qrbn]?$') && new().at == request.time
+          && (new().draw == '' || (new().draw == mySide() && old().draw == mySide()))
+          && changed().hasOnly(['moves', 'at', 'draw', 'left', 'st', 'res', 'why']) && okClock() && okEnd();
+      }
+      function offer()     { return changed().hasOnly(['draw']) && (new().draw == '' || (new().draw == mySide() && old().draw == '')); }
+      function stop()      {
+        return changed().hasOnly(['st', 'res', 'why', 'draw']) && new().st == 'done' && new().draw == ''
+          && ((new().why == 'Aufgegeben' && new().res == lost(mySide()))
+            || (new().why == 'Remis vereinbart' && new().res == '1/2-1/2' && old().draw == foeSide())
+            || (new().why == 'Zeit abgelaufen' && new().res == lost(turn()) && old().tc != null && running() && elapsed() > old().left[turn()]));
+      }
+      function putAway()   { return old().st == 'done' && changed().hasOnly(['open']) && new().open == old().open.removeAll([request.auth.uid]); }
+
+      allow read: if signedIn() && request.auth.uid in resource.data.open;
+      allow create: if plays(request.resource.data) && okStart(request.resource.data) && okNames(request.resource.data)
+        && areFriends(request.resource.data.w, request.resource.data.b);
+      allow update: if plays(resource.data) && (accept() || (old().st == 'play' && (move() || offer() || stop())) || putAway());
+      // Einladung zurückziehen oder ablehnen, vor dem zweiten Zug abbrechen, als Letzter aufräumen
+      allow delete: if plays(resource.data) && (old().st == 'ask' || (old().st == 'play' && !running())
+        || (old().st == 'done' && old().open == [request.auth.uid]));
+    }
+
+    // ---------- 2h) Admins: nur von Hand in der Konsole ----------
     match /admins/{uid} {
       allow read: if isUser(uid);
       allow write: if false;
